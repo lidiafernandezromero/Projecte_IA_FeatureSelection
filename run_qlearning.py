@@ -25,7 +25,6 @@ def carregar_candidates(res: Path) -> ConjuntCandidates:
         sondes=list(c.index), valors_p=c["p"], rellevancia=c["rellevancia"], corr_abs=corr
     )
 
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--res", default="results")
