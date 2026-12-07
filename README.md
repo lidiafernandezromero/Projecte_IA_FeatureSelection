@@ -16,7 +16,7 @@ selecció de 10 sondes d'expressió gènica (dataset públic **GSE48350**, hipoc
 | Funció objectiu comuna (puntuació / cost / recompensa) | ✅ `src/objective.py` |
 | Línies base (top-p, voraç, aleatòria) | ✅ `src/baselines.py` |
 | A\* | ⏳ pendent |
-| Q-learning | ⏳ pendent |
+| Q-learning | ✅ `src/qlearning.py` (+ `run_qlearning.py`) (+ `tests/test_qlearning.py`) |
 | Avaluador / informe | ⏳ pendent |
 
 ## Estructura
