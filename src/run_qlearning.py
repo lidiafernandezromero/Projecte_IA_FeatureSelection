@@ -36,7 +36,8 @@ def main() -> None:
     ap.add_argument("--alpha", type=float, default=1.0)
     ap.add_argument("--gamma", type=float, default=0.95)
     ap.add_argument("--eps-decay", type=float, default=0.995)
-    ap.add_argument("--plot", action="store_true")
+    ap.add_argument("--plot", action="store_true",
+                    help="Guarda results/qlearning_entrenament_llavor0.png")
     args = ap.parse_args()
 
     res = Path(args.res)
@@ -62,7 +63,7 @@ def main() -> None:
         for ep, sc in agent.policy_scores:
             corbes.append({"llavor": seed, "episodi": ep, "puntuacio_politica": sc})
         if args.plot and seed == 0:
-            agent.plotTraining()
+            agent.plotTraining(path=str(res / "qlearning_entrenament_llavor0.png"))
 
     taula = pd.DataFrame(files)
     taula.to_csv(res / "qlearning.csv", index=False)

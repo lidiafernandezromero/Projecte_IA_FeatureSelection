@@ -324,8 +324,11 @@ class QLearning:
             "final_epsilon": self.epsilon,
         }
 
-    def plotTraining(self, window: int = 100) -> None:
-        """Dibuja recompensa, cambio de Q, epsilon y puntuación greedy."""
+    def plotTraining(self, window: int = 100, path: Optional[str] = None) -> None:
+        """Dibuja recompensa, cambio de Q, epsilon y puntuación greedy.
+
+        Si se indica `path`, guarda la figura en ese archivo en lugar de mostrarla.
+        """
         if not self.episode_rewards:
             raise ValueError("Primero debes ejecutar trainQLearning().")
         if window <= 0:
@@ -369,7 +372,11 @@ class QLearning:
         axes[3].set_ylabel("puntuacio(S)")
 
         plt.tight_layout()
-        plt.show()
+        if path is not None:
+            fig.savefig(path, dpi=150)
+            plt.close(fig)
+        else:
+            plt.show()
 
     # ------------------------------------------------------------------
     # POLÍTICA FINAL Y EVALUACIÓN

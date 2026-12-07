@@ -37,6 +37,7 @@ pip install -r requirements.txt
 # Descarrega GSE48350_series_matrix.txt.gz de
 # https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE48350  ->  data/
 python run_pipeline.py
+python run_qlearning.py --seeds 10 --plot   # CSV y gráfica en results/
 pytest
 ```
 
