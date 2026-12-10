@@ -1,0 +1,2 @@
+metode,k,lambda,puntuacio,rellevancia_mitjana,redundancia_mitjana,temps_s,cost_total,estats_expandits,estats_generats,max_oberts,sondes,estats_podats,cota_superior
+A*,7,0.3,0.204158235435849,0.3374129990372833,0.4441825453381143,0.04291499999817461,0.7958417645641509,11,12,4,1554418_s_at;1558620_at;205504_at;211318_s_at;212833_at;223551_at;224687_at,457,0.7958417645641509
