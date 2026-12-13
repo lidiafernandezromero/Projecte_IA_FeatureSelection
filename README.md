@@ -18,7 +18,8 @@ selecció de 10 sondes d'expressió gènica (dataset públic **GSE48350**, hipoc
 | A\* |  ✅ `src/astar.py` (+ `run_astar.py`) (+ `tests/test_astar.py`) |
 | Anàlisi d'A\* | ✅ `analisi_astar.py` |
 | Q-learning | ✅ `src/qlearning.py` (+ `run_qlearning.py`) (+ `tests/test_qlearning.py`) |
-| Avaluador / informe | ⏳ pendent |
+| Comparació final (qualitat i redundància) | ✅ `comparar.py` (+ `tests/test_comparar.py`) |
+| Robustesa (λ i k), millora de Q-learning, validació amb classificador | ✅ `comparar_parametres.py`, `millora_qlearning.py`, `validacio_cv.py` |
 
 ## Estructura
 
@@ -33,11 +34,17 @@ results/        resultats de les execucions
         escalabilitat/      execucions amb diferents valors de k
         lambda/             execucions amb diferents valors de lambda
         grafiques/          taules i gràfiques de l'anàlisi
+    comparacio/             taula i gràfiques de la comparació final (comparar.py)
 run_pipeline.py
 run_astar.py
 run_qlearning.py
 analisi_astar.py
 analisi_qlearning.py
+comparar.py
+comparar_parametres.py
+millora_qlearning.py
+validacio_cv.py
+run_all.py
 ```
 
 ## Ús
@@ -50,6 +57,9 @@ python run_pipeline.py
 python run_astar.py
 python analisi_astar.py
 python run_qlearning.py --seeds 10 --plot   # CSV y gráfica en results/
+python comparar.py                          # comparació final -> results/comparacio/
+python run_all.py                           # tot el bàsic d'una vegada (~1 min)
+python run_all.py --tot                     # + barrido λ/k, millora Q-learning i validació (~15 min)
 python -m pytest -v
 ```
 

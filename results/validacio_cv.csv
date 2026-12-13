@@ -1,0 +1,201 @@
+fold,metode,auc,exactitud_balancejada
+0,aleatòria,1.0,1.0
+0,top-p,1.0,1.0
+0,voraç,1.0,1.0
+0,A*,1.0,1.0
+0,Q-learning,1.0,1.0
+0,Q-learning informat,1.0,1.0
+0,50 candidates,1.0,1.0
+0,etiquetes barrejades,0.5555555555555556,0.5833333333333333
+1,aleatòria,0.9166666666666667,0.7083333333333333
+1,top-p,1.0,1.0
+1,voraç,1.0,1.0
+1,A*,1.0,1.0
+1,Q-learning,1.0,1.0
+1,Q-learning informat,1.0,1.0
+1,50 candidates,1.0,1.0
+1,etiquetes barrejades,0.8611111111111112,0.5
+2,aleatòria,1.0,0.9444444444444444
+2,top-p,1.0,1.0
+2,voraç,1.0,1.0
+2,A*,1.0,1.0
+2,Q-learning,1.0,1.0
+2,Q-learning informat,1.0,1.0
+2,50 candidates,0.9629629629629629,0.9444444444444444
+2,etiquetes barrejades,0.7037037037037037,0.7777777777777777
+3,aleatòria,0.6875,0.5625
+3,top-p,1.0,1.0
+3,voraç,1.0,1.0
+3,A*,1.0,1.0
+3,Q-learning,1.0,1.0
+3,Q-learning informat,1.0,1.0
+3,50 candidates,1.0,1.0
+3,etiquetes barrejades,0.15625,0.5
+4,aleatòria,1.0,1.0
+4,top-p,1.0,1.0
+4,voraç,1.0,1.0
+4,A*,1.0,1.0
+4,Q-learning,1.0,1.0
+4,Q-learning informat,1.0,1.0
+4,50 candidates,1.0,1.0
+4,etiquetes barrejades,0.1875,0.5
+5,aleatòria,1.0,1.0
+5,top-p,1.0,1.0
+5,voraç,1.0,1.0
+5,A*,1.0,1.0
+5,Q-learning,1.0,1.0
+5,Q-learning informat,1.0,1.0
+5,50 candidates,1.0,1.0
+5,etiquetes barrejades,0.6111111111111112,0.4444444444444444
+6,aleatòria,1.0,1.0
+6,top-p,1.0,1.0
+6,voraç,1.0,1.0
+6,A*,1.0,1.0
+6,Q-learning,1.0,1.0
+6,Q-learning informat,1.0,1.0
+6,50 candidates,1.0,1.0
+6,etiquetes barrejades,0.5555555555555556,0.5138888888888888
+7,aleatòria,0.9629629629629629,0.7777777777777777
+7,top-p,1.0,1.0
+7,voraç,1.0,1.0
+7,A*,1.0,1.0
+7,Q-learning,1.0,1.0
+7,Q-learning informat,1.0,1.0
+7,50 candidates,1.0,1.0
+7,etiquetes barrejades,0.9259259259259258,0.611111111111111
+8,aleatòria,1.0,1.0
+8,top-p,1.0,1.0
+8,voraç,1.0,1.0
+8,A*,1.0,1.0
+8,Q-learning,1.0,1.0
+8,Q-learning informat,1.0,1.0
+8,50 candidates,1.0,1.0
+8,etiquetes barrejades,1.0,0.5
+9,aleatòria,1.0,1.0
+9,top-p,1.0,1.0
+9,voraç,1.0,1.0
+9,A*,1.0,1.0
+9,Q-learning,1.0,1.0
+9,Q-learning informat,1.0,1.0
+9,50 candidates,1.0,1.0
+9,etiquetes barrejades,0.53125,0.5
+10,aleatòria,1.0,1.0
+10,top-p,1.0,1.0
+10,voraç,1.0,1.0
+10,A*,1.0,1.0
+10,Q-learning,1.0,1.0
+10,Q-learning informat,1.0,1.0
+10,50 candidates,1.0,1.0
+10,etiquetes barrejades,0.5277777777777778,0.5
+11,aleatòria,0.7222222222222222,0.6388888888888888
+11,top-p,1.0,1.0
+11,voraç,1.0,1.0
+11,A*,1.0,1.0
+11,Q-learning,1.0,1.0
+11,Q-learning informat,1.0,1.0
+11,50 candidates,1.0,1.0
+11,etiquetes barrejades,0.6111111111111112,0.5
+12,aleatòria,1.0,1.0
+12,top-p,1.0,1.0
+12,voraç,1.0,1.0
+12,A*,1.0,1.0
+12,Q-learning,1.0,1.0
+12,Q-learning informat,1.0,1.0
+12,50 candidates,1.0,1.0
+12,etiquetes barrejades,0.5925925925925926,0.5
+13,aleatòria,0.59375,0.5625
+13,top-p,1.0,1.0
+13,voraç,1.0,1.0
+13,A*,1.0,1.0
+13,Q-learning,1.0,0.875
+13,Q-learning informat,1.0,1.0
+13,50 candidates,1.0,1.0
+13,etiquetes barrejades,0.40625,0.5
+14,aleatòria,0.375,0.4375
+14,top-p,1.0,1.0
+14,voraç,1.0,1.0
+14,A*,1.0,1.0
+14,Q-learning,1.0,1.0
+14,Q-learning informat,1.0,1.0
+14,50 candidates,1.0,1.0
+14,etiquetes barrejades,1.0,1.0
+15,aleatòria,1.0,1.0
+15,top-p,1.0,1.0
+15,voraç,1.0,1.0
+15,A*,1.0,1.0
+15,Q-learning,1.0,0.9444444444444444
+15,Q-learning informat,1.0,1.0
+15,50 candidates,0.8888888888888888,0.9444444444444444
+15,etiquetes barrejades,0.8888888888888888,0.4444444444444444
+16,aleatòria,1.0,1.0
+16,top-p,1.0,1.0
+16,voraç,1.0,1.0
+16,A*,1.0,1.0
+16,Q-learning,1.0,1.0
+16,Q-learning informat,1.0,1.0
+16,50 candidates,1.0,1.0
+16,etiquetes barrejades,0.5277777777777778,0.4444444444444444
+17,aleatòria,0.4444444444444444,0.4444444444444444
+17,top-p,1.0,1.0
+17,voraç,1.0,1.0
+17,A*,1.0,1.0
+17,Q-learning,1.0,1.0
+17,Q-learning informat,1.0,1.0
+17,50 candidates,1.0,1.0
+17,etiquetes barrejades,0.6666666666666667,0.6111111111111112
+18,aleatòria,0.875,0.6875
+18,top-p,1.0,1.0
+18,voraç,1.0,1.0
+18,A*,1.0,1.0
+18,Q-learning,1.0,1.0
+18,Q-learning informat,1.0,1.0
+18,50 candidates,1.0,1.0
+18,etiquetes barrejades,0.90625,0.625
+19,aleatòria,1.0,1.0
+19,top-p,1.0,1.0
+19,voraç,1.0,1.0
+19,A*,1.0,1.0
+19,Q-learning,1.0,1.0
+19,Q-learning informat,1.0,1.0
+19,50 candidates,1.0,1.0
+19,etiquetes barrejades,0.375,0.5625
+20,aleatòria,1.0,0.75
+20,top-p,1.0,1.0
+20,voraç,1.0,1.0
+20,A*,1.0,1.0
+20,Q-learning,1.0,1.0
+20,Q-learning informat,1.0,1.0
+20,50 candidates,1.0,1.0
+20,etiquetes barrejades,0.9166666666666667,0.75
+21,aleatòria,0.7777777777777778,0.5138888888888888
+21,top-p,1.0,1.0
+21,voraç,1.0,1.0
+21,A*,1.0,1.0
+21,Q-learning,1.0,1.0
+21,Q-learning informat,1.0,1.0
+21,50 candidates,1.0,1.0
+21,etiquetes barrejades,0.5277777777777778,0.5138888888888888
+22,aleatòria,1.0,1.0
+22,top-p,1.0,1.0
+22,voraç,1.0,1.0
+22,A*,1.0,1.0
+22,Q-learning,1.0,1.0
+22,Q-learning informat,1.0,1.0
+22,50 candidates,1.0,1.0
+22,etiquetes barrejades,0.25925925925925924,0.5
+23,aleatòria,0.96875,0.8125
+23,top-p,1.0,1.0
+23,voraç,1.0,1.0
+23,A*,1.0,1.0
+23,Q-learning,1.0,1.0
+23,Q-learning informat,1.0,1.0
+23,50 candidates,1.0,1.0
+23,etiquetes barrejades,0.59375,0.625
+24,aleatòria,0.90625,0.875
+24,top-p,1.0,1.0
+24,voraç,1.0,1.0
+24,A*,1.0,1.0
+24,Q-learning,1.0,0.875
+24,Q-learning informat,1.0,1.0
+24,50 candidates,1.0,1.0
+24,etiquetes barrejades,0.40625,0.4375
