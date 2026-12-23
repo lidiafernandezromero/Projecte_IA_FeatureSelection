@@ -1,0 +1,9 @@
+{
+    "alpha": 1.0,
+    "gamma": 0.95,
+    "epsilon_decay": 0.995,
+    "lambda": 0.5,
+    "k": 10,
+    "episodes": 5000,
+    "seeds": 10
+}

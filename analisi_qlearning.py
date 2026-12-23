@@ -1,11 +1,14 @@
-"""Anàlisi dels resultats de Q-learning: estabilitat entre llavors i convergència.
+"""
+Análisis de los resultados de Q-learning.
 
-Llegeix results/qlearning.csv i results/qlearning_convergencia.csv
-(generats per run_qlearning.py) i imprimeix les xifres de la memòria.
+Utilizamos los archivos generados por run_qlearning.py para
+estudiar la calidad de las selecciones, comprobar si los resultados
+cambian según la semilla y analizar la convergencia del agente.
 
-Ús:
+Ejecución:
     python analisi_qlearning.py
 """
+
 from __future__ import annotations
 
 import argparse
@@ -17,38 +20,131 @@ import numpy as np
 import pandas as pd
 
 
-def jaccard(a: set[str], b: set[str]) -> float:
-    """Solapament entre dos subconjunts: |A ∩ B| / |A ∪ B| (0 = cap en comú, 1 = iguals)."""
-    return len(a & b) / len(a | b)
+def jaccard(conjunto1: set[str], conjunto2: set[str]) -> float:
+    """
+    Calcula cuánto se parecen dos conjuntos de sondas.
+
+    Devuelve un valor entre 0 y 1:
+    0 significa que no comparten ninguna sonda.
+    1 significa que contienen exactamente las mismas sondas.
+    """
+    return len(conjunto1 & conjunto2) / len(conjunto1 | conjunto2)
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--res", default="results")
-    args = ap.parse_args()
-    res = Path(args.res)
 
-    d = pd.read_csv(res / "qlearning.csv")
-    c = pd.read_csv(res / "qlearning_convergencia.csv")
+    # Indicamos la carpeta donde están guardados los resultados.
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--res", default="results")
+    argumentos = parser.parse_args()
 
-    # --- Qualitat ---
-    print("Puntuació:", d.puntuacio.agg(["mean", "std", "min", "max"]).round(4).to_dict())
-    print("Mida mitjana de la taula Q:", round(d.mida_taula_q.mean()))
-    print("Temps mitjà (s):", round(d.temps_s.mean(), 2))
+    carpeta_resultados = Path(argumentos.res)
 
-    # --- Estabilitat entre llavors ---
-    conjunts = [set(x.split(";")) for x in d.sondes]
-    j = [jaccard(a, b) for a, b in combinations(conjunts, 2)]
-    print(f"\nJaccard entre llavors: mitjana={np.mean(j):.3f} min={min(j):.3f} max={max(j):.3f}")
-    freq = Counter(s for S in conjunts for s in S)
-    n_llavors = len(conjunts)
-    print("Sondes diferents triades:", len(freq))
-    print(f"Sondes triades en les {n_llavors} llavors:", sum(v == n_llavors for v in freq.values()))
+    # Leemos los resultados del entrenamiento y la convergencia.
+    resultados = pd.read_csv(carpeta_resultados / "qlearning.csv")
+    convergencia = pd.read_csv(
+        carpeta_resultados / "qlearning_convergencia.csv"
+    )
 
-    # --- Convergència: puntuació de la política greedy per trams ---
-    c["tram"] = pd.cut(c.episodi, [0, 1000, 2500, c.episodi.max()])
-    print("\nPuntuació de la política greedy per trams d'episodis:")
-    print(c.groupby("tram", observed=True).puntuacio_politica.agg(["mean", "std"]).round(4))
+    # ----------------------------------------------------------
+    # CALIDAD DE LOS RESULTADOS
+    # ----------------------------------------------------------
+
+    # Calculamos la puntuación media, la desviación típica
+    # y los valores mínimo y máximo de las distintas ejecuciones.
+    print(
+        "Puntuación:",
+        resultados.puntuacio.agg(
+            ["mean", "std", "min", "max"]
+        ).round(4).to_dict()
+    )
+
+    # Calculamos el tamaño medio de la tabla Q.
+    print(
+        "Tamaño medio de la tabla Q:",
+        round(resultados.mida_taula_q.mean())
+    )
+
+    # Calculamos el tiempo medio de entrenamiento.
+    print(
+        "Tiempo medio (s):",
+        round(resultados.temps_s.mean(), 2)
+    )
+
+    # ----------------------------------------------------------
+    # ESTABILIDAD ENTRE SEMILLAS
+    # ----------------------------------------------------------
+
+    # Convertimos las sondas seleccionadas en cada ejecución
+    # en conjuntos para poder compararlas.
+    conjuntos = [
+        set(sondas.split(";"))
+        for sondas in resultados.sondes
+    ]
+
+    # Calculamos Jaccard para cada pareja de ejecuciones.
+    # Así vemos cuánto se parecen las selecciones obtenidas
+    # utilizando diferentes semillas.
+    valores_jaccard = [
+        jaccard(conjunto1, conjunto2)
+        for conjunto1, conjunto2 in combinations(conjuntos, 2)
+    ]
+
+    print(
+        f"\nJaccard entre semillas: "
+        f"media={np.mean(valores_jaccard):.3f} "
+        f"min={min(valores_jaccard):.3f} "
+        f"max={max(valores_jaccard):.3f}"
+    )
+
+    # Contamos cuántas veces aparece cada sonda
+    # entre todas las selecciones.
+    frecuencia = Counter(
+        sonda
+        for conjunto in conjuntos
+        for sonda in conjunto
+    )
+
+    numero_semillas = len(conjuntos)
+
+    # Número total de sondas diferentes que se han seleccionado.
+    print(
+        "Sondas diferentes seleccionadas:",
+        len(frecuencia)
+    )
+
+    # Contamos cuántas sondas aparecen en todas las ejecuciones.
+    print(
+        f"Sondas seleccionadas en las {numero_semillas} semillas:",
+        sum(
+            veces == numero_semillas
+            for veces in frecuencia.values()
+        )
+    )
+
+    # ----------------------------------------------------------
+    # CONVERGENCIA DEL AGENTE
+    # ----------------------------------------------------------
+
+    # Dividimos el entrenamiento en tres tramos de episodios
+    # para comparar cómo evoluciona la puntuación de la política greedy.
+    convergencia["tram"] = pd.cut(
+        convergencia.episodi,
+        [0, 1000, 2500, convergencia.episodi.max()]
+    )
+
+    # Calculamos la puntuación media y la desviación típica
+    # de la política greedy en cada tramo.
+    print("\nPuntuación de la política greedy por tramos de episodios:")
+
+    print(
+        convergencia.groupby(
+            "tram",
+            observed=True
+        ).puntuacio_politica.agg(
+            ["mean", "std"]
+        ).round(4)
+    )
 
 
 if __name__ == "__main__":

@@ -1,15 +1,21 @@
 """
-Q-learning tabular para selección de sondas de expresión génica (objetivo 5).
+Q-learning tabular para seleccionar sondas de expresión génica (objetivo 5).
 
-Cada estado es el conjunto (frozenset) de sondas ya seleccionadas.
-Cada acción consiste en añadir una sonda que todavía no esté seleccionada.
-El episodio termina cuando se han seleccionado k sondas.
+El algoritmo empieza sin ninguna sonda seleccionada y va añadiendo
+una en cada paso hasta llegar a las k sondas que necesitamos.
 
-La recompensa NO se define aquí: se obtiene de la función objetivo común
-del grupo (FuncioObjectiu.recompensa_accio = -cost_accio), de modo que
-A*, Q-learning y las líneas base optimizan exactamente el mismo criterio.
-Para |S| = k, la suma de recompensas de un episodio es puntuacio(S) - 1.
+Cada estado guarda las sondas seleccionadas hasta ese momento.
+Las acciones disponibles son las sondas que todavía no hemos elegido.
+
+Para calcular las recompensas utilizamos la misma función objetivo
+que el resto de algoritmos del grupo (A* y baselines). Así podemos
+comparar los resultados utilizando exactamente el mismo criterio.
+
+La recompensa de cada acción es el negativo de su coste.
+Al terminar un episodio, la recompensa acumulada equivale a
+la puntuación de la selección menos 1.
 """
+
 from __future__ import annotations
 
 import random
@@ -17,39 +23,53 @@ import time
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 import numpy as np
+import matplotlib.pyplot as plt
+
 
 from .baselines import Solucio
 from .objective import FuncioObjectiu
 
-
+# Un estado contiene las sondas que hemos seleccionado.
+# Usamos frozenset porque no se puede modificar y permite
+# utilizar el estado como clave de la tabla Q.
 State = FrozenSet[str]
+
+# Cada entrada de la tabla Q identifica un estado y una acción.
 QKey = Tuple[State, str]
 
 
 class QLearning:
     """
-    Implementa Q-learning tabular para seleccionar un subconjunto de sondas.
+    Implementación de Q-learning para seleccionar un conjunto de sondas.
 
-    Parameters
+    Parámetros
     ----------
     fo : FuncioObjectiu
-        Función objetivo común (aporta candidatas, relevancia, correlación,
-        k, lambda y la recompensa). Es la misma que usan A* y las baselines.
+        Función objetivo compartida con los demás algoritmos.
+        Contiene las sondas candidatas, sus relevancias,
+        las correlaciones y los datos necesarios para evaluarlas.
+
     alpha : float, default=1.0
-        Tasa de aprendizaje. El entorno es determinista (misma acción en el
-        mismo estado => misma recompensa), por lo que alpha=1 es válido y evita
-        que, con Q inicial 0, el agente prefiera acciones poco visitadas en
-        lugar de las mejores (con alpha=0.1 ocurría).
+        Tasa de aprendizaje. Indica cuánto modificamos los valores Q
+        cuando obtenemos una nueva recompensa.
+
     gamma : float, default=0.95
-        Factor de descuento.
+        Factor de descuento. Determina cuánto tenemos en cuenta
+        las recompensas que podemos obtener en los siguientes pasos.
+
     epsilon : float, default=1.0
-        Probabilidad inicial de exploración.
+        Probabilidad inicial de elegir una acción aleatoria.
+        Empezamos explorando para conocer distintas combinaciones.
+
     epsilon_min : float, default=0.01
-        Valor mínimo de epsilon.
+        Probabilidad mínima de exploración.
+
     epsilon_decay : float, default=0.995
-        Factor multiplicativo para reducir epsilon al final de cada episodio.
+        Factor que utilizamos para reducir epsilon después
+        de cada episodio.
+
     seed : int or None
-        Semilla para reproducibilidad.
+        Semilla aleatoria para poder repetir los experimentos.
     """
 
     def __init__(
@@ -62,48 +82,84 @@ class QLearning:
         epsilon_decay: float = 0.995,
         seed: Optional[int] = None,
     ):
+        # Comprobamos que los parámetros estén dentro de los
+        # intervalos permitidos antes de empezar.
         if not 0 < alpha <= 1:
             raise ValueError("alpha debe estar en el intervalo (0, 1].")
+
         if not 0 <= gamma <= 1:
             raise ValueError("gamma debe estar en el intervalo [0, 1].")
+
         if not 0 <= epsilon <= 1 or not 0 <= epsilon_min <= 1:
             raise ValueError("epsilon y epsilon_min deben estar entre 0 y 1.")
+
         if not 0 < epsilon_decay <= 1:
             raise ValueError("epsilon_decay debe estar en el intervalo (0, 1].")
 
+        # Guardamos la función objetivo y las sondas candidatas.
         self.fo = fo
+
         # Las sondas son los identificadores (str) de ConjuntCandidates.
         self.sondas: List[str] = list(fo.cand.sondes)
         self.n_sondas = len(self.sondas)
+
+        # Número de sondas que debe tener la selección final.
         self.k = fo.k
 
-        # Copias en NumPy de los datos de fo, solo para acelerar el cálculo
-        # (la fórmula es la misma que fo.cost_accio; ver tests).
-        self._idx = {s: i for i, s in enumerate(self.sondas)}
-        self._r = fo.cand.rellevancia.loc[self.sondas].to_numpy(dtype=float)
-        self._rho = fo.cand.corr_abs.loc[self.sondas, self.sondas].to_numpy(dtype=float)
+        # Relacionamos cada sonda con su posición en los arrays.
+        # Esto nos permite acceder a sus datos más rápidamente.
+        self._idx = {
+            sonda: indice
+            for indice, sonda in enumerate(self.sondas)
+        }
 
+        # Guardamos la relevancia y las correlaciones en arrays NumPy.
+        # Así podemos calcular las recompensas más rápido, pero
+        # seguimos utilizando la misma fórmula de la función objetivo.
+        self._r = (
+            fo.cand.rellevancia
+            .loc[self.sondas]
+            .to_numpy(dtype=float)
+        )
+
+        self._rho = (
+            fo.cand.corr_abs
+            .loc[self.sondas, self.sondas]
+            .to_numpy(dtype=float)
+        )
+
+        # Parámetros del aprendizaje.
         self.alpha = alpha
         self.gamma = gamma
         self.epsilon = epsilon
+
+        # Guardamos epsilon inicial para poder reiniciar
+        # la exploración si volvemos a entrenar el agente.
         self.epsilon_initial = epsilon
         self.epsilon_min = epsilon_min
         self.epsilon_decay = epsilon_decay
         self.seed = seed
 
+        # Tabla Q: guarda el valor aprendido para cada
+        # combinación de estado y acción.
         self.Q: Dict[QKey, float] = {}
 
-        # Métricas guardadas durante el entrenamiento.
+        # Datos que iremos guardando durante el entrenamiento
+        # para analizar después cómo ha aprendido el agente.
         self.episode_rewards: List[float] = []
         self.q_deltas: List[float] = []
         self.qtable_sizes: List[int] = []
         self.epsilon_history: List[float] = []
-        # (episodio, puntuación de la política greedy), para ver convergencia.
+
+        # Guardamos el episodio y la puntuación obtenida
+        # siguiendo la mejor política conocida hasta ese momento.
         self.policy_scores: List[Tuple[int, float]] = []
 
+        # Resultado final y tiempo de entrenamiento.
         self.selected_indices_: Optional[List[str]] = None
         self.training_time_: Optional[float] = None
 
+        # Generador aleatorio propio del agente.
         self.rng = random.Random(seed)
 
     # ------------------------------------------------------------------
@@ -111,22 +167,30 @@ class QLearning:
     # ------------------------------------------------------------------
 
     def getInitialState(self) -> State:
-        """Devuelve el estado inicial: ninguna sonda seleccionada."""
+        """Devuelve el estado inicial, sin ninguna sonda seleccionada."""
         return frozenset()
 
     def isTerminalState(self, state: State) -> bool:
-        """Comprueba si ya se han seleccionado k sondas."""
+        """Comprueba si ya hemos seleccionado las k sondas."""
         return self.fo.es_terminal(state)
 
     def getPossibleActions(self, state: State) -> List[str]:
         """
-        Devuelve las sondas que todavía no se han seleccionado.
-        Cada acción es el identificador de una sonda candidata.
+        Devuelve las sondas que todavía podemos seleccionar.
+
+        Una sonda que ya está en el estado no puede volver
+        a elegirse, porque no queremos sondas repetidas.
         """
         return [s for s in self.sondas if s not in state]
 
     def getNextState(self, state: State, action: str) -> State:
-        """Construye el estado siguiente añadiendo la sonda elegida."""
+        """
+        Devuelve el nuevo estado después de seleccionar una sonda.
+
+        No modificamos el estado anterior, sino que creamos otro
+        que contiene las sondas anteriores más la nueva.
+        """
+        # Comprobamos que la sonda exista y que no esté repetida.
         if action in state or action not in self._idx:
             raise ValueError("La acción no es válida para el estado actual.")
         return state.union({action})
@@ -136,56 +200,131 @@ class QLearning:
     # ------------------------------------------------------------------
 
     def _rewards(self, state: State) -> np.ndarray:
-        """Recompensa de añadir cada sonda a `state` (vector sobre self.sondas).
-
-        Equivale a fo.recompensa_accio(state, i) = -fo.cost_accio(state, i).
         """
-        sel = [self._idx[s] for s in state]
-        redundancy = self._rho[:, sel].sum(axis=1) if sel else 0.0
-        cost = (1.0 - self._r) * self.fo._w_rel + self.fo.lam * self.fo._w_red * redundancy
-        return -cost
+        Calcula la recompensa de añadir cada sonda al estado actual.
+
+        Utilizamos la misma fórmula que la función objetivo del grupo:
+        recompensa = -coste.
+
+        El coste tiene en cuenta dos aspectos:
+        - La relevancia de la sonda.
+        - Su redundancia respecto a las sondas ya seleccionadas.
+
+        Buscamos sondas relevantes, pero evitando seleccionar
+        varias que aporten información demasiado parecida.
+        """
+        # Obtenemos las posiciones de las sondas seleccionadas.
+        indices_seleccionados = [
+            self._idx[sonda]
+            for sonda in state
+        ]
+
+        # Calculamos cuánto se correlaciona cada candidata
+        # con las sondas que ya hemos seleccionado.
+        #
+        # Si todavía no hay ninguna, la redundancia es cero.
+        if indices_seleccionados:
+            redundancia = self._rho[
+                :, indices_seleccionados
+            ].sum(axis=1)
+        else:
+            redundancia = 0.0
+
+        # Calculamos el coste combinando relevancia y redundancia.
+        # Los pesos son los mismos que utiliza FuncioObjectiu.
+        coste = (
+            (1.0 - self._r) * self.fo._w_rel
+            + self.fo.lam * self.fo._w_red * redundancia
+        )
+
+        # Como queremos minimizar el coste, utilizamos
+        # su valor negativo como recompensa.
+        return -coste
 
     def getReward(self, state: State, action: str) -> float:
         """
-        Recompensa por añadir una sonda.
+        Devuelve la recompensa de seleccionar una sonda concreta.
 
-        Es la de la función objetivo común del grupo
-        (recompensa_accio = -cost_accio): premia la relevancia de la nueva
-        sonda y penaliza su correlación con las ya presentes en el estado.
+        Una sonda tendrá mejor recompensa cuanto más relevante
+        sea y menos información repita respecto a las ya elegidas.
         """
-        return float(self._rewards(state)[self._idx[action]])
+
+        recompensas = self._rewards(state)
+
+        indice_sonda = self._idx[action]
+
+        return float(recompensas[indice_sonda])
 
     def getQValue(self, state: State, action: str) -> float:
-        """Devuelve Q(estado, acción), o 0 si todavía no se ha visitado."""
+        """
+        Consulta el valor Q de una acción en un estado.
+
+        Si todavía no hemos aprendido nada sobre esa combinación,
+        devolvemos cero, que es el valor inicial de la tabla.
+        """
+
         return self.Q.get((state, action), 0.0)
 
     def _qValues(self, state: State, actions: List[str]) -> List[float]:
-        """Q de todas las acciones dadas (0 si el par no se ha visitado)."""
-        return [self.Q.get((state, a), 0.0) for a in actions]
+        """
+        Obtiene los valores Q de todas las acciones indicadas.
+        """
+
+        return [
+            self.Q.get((state, accion), 0.0)
+            for accion in actions
+        ]
 
     def chooseAction(self, state: State, explore: bool = True) -> str:
         """
-        Selecciona una acción usando epsilon-greedy.
+        Elige la siguiente sonda utilizando epsilon-greedy.
 
-        Si explore=True, se permite exploración según epsilon.
-        Si explore=False, se elige siempre una acción con Q máximo.
-        En caso de empate, se desempata aleatoriamente.
+        Durante el entrenamiento podemos hacer dos cosas:
+
+        - Explorar: seleccionar una sonda aleatoria.
+        - Explotar: elegir una de las sondas con mayor valor Q.
+
+        La probabilidad de explorar depende de epsilon.
+
+        Si explore=False, no exploramos y utilizamos únicamente
+        los valores aprendidos para tomar la decisión.
         """
-        actions = self.getPossibleActions(state)
-        if not actions:
-            raise ValueError("No hay acciones disponibles: el estado es terminal.")
 
+        # Obtenemos las sondas que todavía podemos añadir.
+        acciones = self.getPossibleActions(state)
+
+        if not acciones:
+            raise ValueError(
+                "No hay acciones disponibles: el estado es terminal."
+            )
+
+        # Generamos un número aleatorio entre 0 y 1.
+        # Si es menor que epsilon, exploramos.
         if explore and self.rng.random() < self.epsilon:
-            return self.rng.choice(actions)
+            return self.rng.choice(acciones)
 
-        q_values = np.asarray(self._qValues(state, actions))
-        best_q = q_values.max()
-        # np.isclose sobre el vector entero (mucho más rápido que uno a uno).
-        best_actions = [
-            action for action, is_best in zip(actions, np.isclose(q_values, best_q))
-            if is_best
+        # Si no exploramos, consultamos los valores Q
+        # de todas las acciones disponibles.
+        valores_q = np.asarray(
+            self._qValues(state, acciones)
+        )
+
+        # Buscamos el mayor valor Q.
+        mejor_q = valores_q.max()
+
+        # Puede haber varias acciones con valores Q prácticamente
+        # iguales. Guardamos todas las que empatan con el máximo.
+        mejores_acciones = [
+            accion
+            for accion, es_mejor in zip(
+                acciones,
+                np.isclose(valores_q, mejor_q)
+            )
+            if es_mejor
         ]
-        return self.rng.choice(best_actions)
+
+        # Si hay empate, elegimos aleatoriamente entre las mejores.
+        return self.rng.choice(mejores_acciones)
 
     def updateQ(
         self,
@@ -195,26 +334,49 @@ class QLearning:
         next_state: State,
     ) -> float:
         """
-        Actualiza Q con la regla de Q-learning.
+        Actualiza el valor Q después de realizar una acción.
 
-        En un estado terminal no se añade valor futuro:
-        Q <- Q + alpha * (reward - Q).
+        Utilizamos la fórmula de Q-learning:
+
+        Q_nuevo = Q_actual + alpha * (
+            recompensa + gamma * mejor_Q_futuro - Q_actual
+        )
+
+        Así combinamos la recompensa que acabamos de recibir
+        con lo que esperamos conseguir en los siguientes pasos.
         """
-        current_q = self.getQValue(state, action)
 
+        # Consultamos el valor Q que teníamos antes.
+        q_actual = self.getQValue(state, action)
+
+        # Si ya hemos llegado a las k sondas, el episodio termina.
+        # Por tanto, no hay más recompensas futuras.
         if self.isTerminalState(next_state):
-            best_future_q = 0.0
+            mejor_q_futuro = 0.0
+
         else:
-            next_actions = self.getPossibleActions(next_state)
-            best_future_q = max(
-                self._qValues(next_state, next_actions), default=0.0
+            # Si todavía quedan sondas por seleccionar,
+            # buscamos el mejor valor Q del siguiente estado.
+            siguientes_acciones = self.getPossibleActions(next_state)
+
+            mejor_q_futuro = max(
+                self._qValues(next_state, siguientes_acciones),
+                default=0.0
             )
 
-        new_q = current_q + self.alpha * (
-            reward + self.gamma * best_future_q - current_q
+        # Aplicamos la regla de actualización de Q-learning.
+        q_nuevo = q_actual + self.alpha * (
+            reward
+            + self.gamma * mejor_q_futuro
+            - q_actual
         )
-        self.Q[(state, action)] = float(new_q)
-        return abs(new_q - current_q)
+
+        # Guardamos el nuevo valor en la tabla Q.
+        self.Q[(state, action)] = float(q_nuevo)
+
+        # Devolvemos cuánto ha cambiado Q.
+        # Nos servirá para analizar la evolución del aprendizaje.
+        return abs(q_nuevo - q_actual)
 
     # ------------------------------------------------------------------
     # ENTRENAMIENTO
@@ -224,76 +386,149 @@ class QLearning:
         """
         Entrena el agente durante el número indicado de episodios.
 
-        Devuelve las k sondas de la política greedy final.
-        Cada episodio construye una selección completa de k sondas.
-        Si eval_every > 0, cada eval_every episodios se guarda la puntuación
-        de la política greedy actual (para estudiar la convergencia).
-        """
-        if episodes <= 0:
-            raise ValueError("episodes debe ser un entero positivo.")
+        En cada episodio empezamos sin sondas y vamos seleccionando
+        una a una hasta completar las k necesarias.
 
+        Después de cada acción actualizamos la tabla Q.
+
+        También guardamos distintas métricas para estudiar
+        cómo evoluciona el entrenamiento.
+
+        Cada eval_every episodios evaluamos la política actual,
+        sin exploración, para comprobar si está mejorando.
+        """
+
+        if episodes <= 0:
+            raise ValueError(
+                "episodes debe ser un entero positivo."
+            )
+
+        # Reiniciamos la tabla Q y las métricas para comenzar
+        # un entrenamiento nuevo desde cero.
         self.Q = {}
         self.epsilon = self.epsilon_initial
+
         self.episode_rewards = []
         self.q_deltas = []
         self.qtable_sizes = []
         self.epsilon_history = []
         self.policy_scores = []
 
-        start_time = time.perf_counter()
+        # Empezamos a medir el tiempo de entrenamiento.
+        inicio = time.perf_counter()
 
-        for episode in range(episodes):
-            state = self.getInitialState()
-            total_reward = 0.0
-            episode_delta = 0.0
+        for episodio in range(episodes):
 
-            while not self.isTerminalState(state):
-                action = self.chooseAction(state, explore=True)
-                reward = self.getReward(state, action)
-                next_state = self.getNextState(state, action)
+            # Cada episodio empieza sin ninguna sonda seleccionada.
+            estado = self.getInitialState()
 
-                episode_delta += self.updateQ(
-                    state, action, reward, next_state
+            recompensa_total = 0.0
+            cambio_q_episodio = 0.0
+
+            # Seguimos seleccionando sondas hasta llegar a k.
+            while not self.isTerminalState(estado):
+
+                # Elegimos una sonda utilizando epsilon-greedy.
+                accion = self.chooseAction(
+                    estado,
+                    explore=True
                 )
 
-                total_reward += reward
-                state = next_state
+                # Calculamos la recompensa de añadir esa sonda.
+                recompensa = self.getReward(estado, accion)
 
-            self.episode_rewards.append(total_reward)
-            self.q_deltas.append(episode_delta)
+                # Construimos el estado con la nueva sonda.
+                siguiente_estado = self.getNextState(
+                    estado,
+                    accion
+                )
+
+                # Actualizamos Q y acumulamos cuánto ha cambiado.
+                cambio_q_episodio += self.updateQ(
+                    estado,
+                    accion,
+                    recompensa,
+                    siguiente_estado
+                )
+
+                # Sumamos la recompensa obtenida.
+                recompensa_total += recompensa
+
+                # Avanzamos al siguiente estado.
+                estado = siguiente_estado
+
+            # Guardamos los resultados de este episodio.
+            self.episode_rewards.append(recompensa_total)
+            self.q_deltas.append(cambio_q_episodio)
             self.qtable_sizes.append(len(self.Q))
             self.epsilon_history.append(self.epsilon)
 
-            # Reducimos la exploración gradualmente.
+            # Reducimos epsilon poco a poco.
+            # Así el agente explora más al principio y aprovecha
+            # progresivamente lo que ha aprendido.
+            #
+            # Nunca dejamos que baje de epsilon_min.
             self.epsilon = max(
                 self.epsilon_min,
-                self.epsilon * self.epsilon_decay,
+                self.epsilon * self.epsilon_decay
             )
 
-            # Puntuación de la política greedy (fuera del tiempo de entrenamiento).
-            if eval_every > 0 and (episode + 1) % eval_every == 0:
-                t_eval = time.perf_counter()
-                self.policy_scores.append(
-                    (episode + 1, self.fo.puntuacio(self.extractPolicy()))
-                )
-                start_time += time.perf_counter() - t_eval
+            # Cada cierto número de episodios comprobamos
+            # qué puntuación obtiene la política actual.
+            if eval_every > 0 and (episodio + 1) % eval_every == 0:
 
-        self.training_time_ = time.perf_counter() - start_time
+                inicio_evaluacion = time.perf_counter()
+
+                # Obtenemos la selección siguiendo los mejores
+                # valores Q, sin realizar exploración.
+                seleccion_actual = self.extractPolicy()
+
+                puntuacion_actual = self.fo.puntuacio(
+                    seleccion_actual
+                )
+
+                self.policy_scores.append(
+                    (episodio + 1, puntuacion_actual)
+                )
+
+                # Descontamos el tiempo de esta evaluación
+                # para medir solo el entrenamiento.
+                tiempo_evaluacion = (
+                    time.perf_counter() - inicio_evaluacion
+                )
+
+                inicio += tiempo_evaluacion
+
+        # Guardamos el tiempo total de entrenamiento.
+        self.training_time_ = time.perf_counter() - inicio
+
+        # Una vez terminado, extraemos la selección final
+        # utilizando la política aprendida.
         self.selected_indices_ = self.extractPolicy()
+
         return self.selected_indices_.copy()
 
     def seleccionar(self, episodes: int = 5000, eval_every: int = 100) -> Solucio:
         """
-        Entrena y devuelve el resultado como Solucio (mismo formato que las
-        baselines y A*), listo para el Avaluador/Informe del grupo.
+        Entrena Q-learning y devuelve la selección final.
+
+        Utilizamos el formato Solucio para que los resultados
+        sean compatibles con los de A* y las baselines del grupo.
         """
-        S = self.trainQLearning(episodes=episodes, eval_every=eval_every)
+
+        # Entrenamos el agente y obtenemos las sondas elegidas.
+        seleccion = self.trainQLearning(
+            episodes=episodes,
+            eval_every=eval_every
+        )
+
+        # Calculamos las métricas utilizando la función objetivo común.
         return Solucio(
             nom="Q-learning",
-            sondes=S,
-            puntuacio=self.fo.puntuacio(S),
-            rellevancia_mitjana=self.fo.rellevancia_mitjana(S),
-            redundancia_mitjana=self.fo.redundancia_mitjana(S),
+            sondes=seleccion,
+            puntuacio=self.fo.puntuacio(seleccion),
+            rellevancia_mitjana=self.fo.rellevancia_mitjana(seleccion),
+            redundancia_mitjana=self.fo.redundancia_mitjana(seleccion),
             temps_s=self.training_time_,
             extra={
                 "episodis": episodes,
@@ -302,122 +537,294 @@ class QLearning:
             },
         )
 
+
     # ------------------------------------------------------------------
     # ANALISIS DE CONVERGENCIA Y EFICIENCIA
     # ------------------------------------------------------------------
 
     def getTrainingMetrics(self, window: int = 100) -> dict:
-        """Resume convergencia aproximada y eficiencia del entrenamiento."""
+        """
+        Devuelve un resumen del entrenamiento.
+
+        Nos permite consultar el tiempo empleado, el tamaño
+        de la tabla Q y cómo han evolucionado las recompensas
+        y los valores Q en los últimos episodios.
+        """
+
+        # No podemos calcular las métricas si no hemos entrenado.
         if not self.episode_rewards:
-            raise ValueError("Primero debes ejecutar trainQLearning().")
+            raise ValueError(
+                "Primero debes ejecutar trainQLearning()."
+            )
+
         if window <= 0:
             raise ValueError("window debe ser positivo.")
 
-        n = min(window, len(self.episode_rewards))
+        # Si hemos entrenado menos episodios que los indicados
+        # en window, utilizamos todos los disponibles.
+        num_episodios = min(
+            window,
+            len(self.episode_rewards)
+        )
+
         return {
             "episodes": len(self.episode_rewards),
+
             "training_time_seconds": self.training_time_,
-            "seconds_per_episode": self.training_time_ / len(self.episode_rewards),
+
+            "seconds_per_episode": (
+                self.training_time_ / len(self.episode_rewards)
+            ),
+
             "qtable_size": len(self.Q),
-            "mean_reward_last_window": float(np.mean(self.episode_rewards[-n:])),
-            "mean_q_delta_last_window": float(np.mean(self.q_deltas[-n:])),
+
+            # Recompensa media de los últimos episodios.
+            "mean_reward_last_window": float(
+                np.mean(self.episode_rewards[-num_episodios:])
+            ),
+
+            # Cambio medio de Q en los últimos episodios.
+            "mean_q_delta_last_window": float(
+                np.mean(self.q_deltas[-num_episodios:])
+            ),
+
             "final_epsilon": self.epsilon,
         }
 
-    def plotTraining(self, window: int = 100, path: Optional[str] = None) -> None:
-        """Dibuja recompensa, cambio de Q, epsilon y puntuación greedy.
-
-        Si se indica `path`, guarda la figura en ese archivo en lugar de mostrarla.
+    def plotTraining(
+        self,
+        window: int = 100,
+        path: Optional[str] = None
+    ) -> None:
         """
+        Genera las gráficas para analizar el entrenamiento.
+
+        Mostramos cuatro aspectos:
+        1. La recompensa obtenida en cada episodio.
+        2. Cuánto cambian los valores Q.
+        3. Cómo disminuye epsilon.
+        4. La puntuación de la política greedy.
+
+        Si indicamos una ruta, guardamos la figura.
+        En caso contrario, la mostramos por pantalla.
+        """
+
         if not self.episode_rewards:
-            raise ValueError("Primero debes ejecutar trainQLearning().")
+            raise ValueError(
+                "Primero debes ejecutar trainQLearning()."
+            )
+
         if window <= 0:
             raise ValueError("window debe ser positivo.")
 
-        import matplotlib.pyplot as plt
+        def moving_average(valores):
+            """
+            Calcula una media móvil para suavizar la gráfica.
 
-        def moving_average(values):
-            values = np.asarray(values, dtype=float)
-            n = min(window, len(values))
-            return np.convolve(values, np.ones(n) / n, mode="valid")
+            Así podemos ver mejor la tendencia general
+            sin que destaquen tanto las variaciones entre episodios.
+            """
 
-        fig, axes = plt.subplots(4, 1, figsize=(9, 13))
+            valores = np.asarray(valores, dtype=float)
+            tamano_ventana = min(window, len(valores))
 
-        axes[0].plot(self.episode_rewards, alpha=0.25, label="Recompensa por episodio")
-        axes[0].plot(
-            np.arange(len(moving_average(self.episode_rewards))) + min(window, len(self.episode_rewards)) - 1,
-            moving_average(self.episode_rewards),
-            label=f"Media móvil ({min(window, len(self.episode_rewards))})",
+            return np.convolve(
+                valores,
+                np.ones(tamano_ventana) / tamano_ventana,
+                mode="valid"
+            )
+
+        # Creamos una figura con cuatro gráficas.
+        figura, graficas = plt.subplots(
+            4, 1, figsize=(9, 13)
         )
-        axes[0].set_title("Recompensa durante el entrenamiento")
-        axes[0].set_xlabel("Episodio")
-        axes[0].set_ylabel("Recompensa")
-        axes[0].legend()
 
-        axes[1].plot(self.q_deltas)
-        axes[1].set_title("Cambio acumulado de los valores Q por episodio")
-        axes[1].set_xlabel("Episodio")
-        axes[1].set_ylabel("Suma de cambios |Q nuevo - Q anterior|")
+        # ------------------------------------------------------
+        # 1. RECOMPENSA POR EPISODIO
+        # ------------------------------------------------------
 
-        axes[2].plot(self.epsilon_history)
-        axes[2].set_title("Evolución de epsilon")
-        axes[2].set_xlabel("Episodio")
-        axes[2].set_ylabel("Epsilon")
+        # Mostramos las recompensas individuales con transparencia.
+        graficas[0].plot(
+            self.episode_rewards,
+            alpha=0.25,
+            label="Recompensa por episodio"
+        )
 
+        # Añadimos la media móvil para ver mejor la evolución.
+        recompensa_media = moving_average(
+            self.episode_rewards
+        )
+
+        tamano_ventana = min(
+            window,
+            len(self.episode_rewards)
+        )
+
+        graficas[0].plot(
+            np.arange(len(recompensa_media)) + tamano_ventana - 1,
+            recompensa_media,
+            label=f"Media móvil ({tamano_ventana})"
+        )
+
+        graficas[0].set_title(
+            "Recompensa durante el entrenamiento"
+        )
+        graficas[0].set_xlabel("Episodio")
+        graficas[0].set_ylabel("Recompensa")
+        graficas[0].legend()
+
+        # ------------------------------------------------------
+        # 2. CAMBIOS EN LA TABLA Q
+        # ------------------------------------------------------
+
+        # Representamos cuánto se han modificado los valores Q
+        # durante cada episodio.
+        graficas[1].plot(self.q_deltas)
+
+        graficas[1].set_title(
+            "Cambio acumulado de los valores Q por episodio"
+        )
+        graficas[1].set_xlabel("Episodio")
+        graficas[1].set_ylabel(
+            "Suma de cambios |Q nuevo - Q anterior|"
+        )
+
+        # ------------------------------------------------------
+        # 3. EVOLUCIÓN DE EPSILON
+        # ------------------------------------------------------
+
+        # Esta gráfica permite comprobar cómo vamos reduciendo
+        # la probabilidad de elegir acciones aleatorias.
+        graficas[2].plot(self.epsilon_history)
+
+        graficas[2].set_title("Evolución de epsilon")
+        graficas[2].set_xlabel("Episodio")
+        graficas[2].set_ylabel("Epsilon")
+
+        # ------------------------------------------------------
+        # 4. PUNTUACIÓN DE LA POLÍTICA GREEDY
+        # ------------------------------------------------------
+
+        # Mostramos las puntuaciones obtenidas cuando evaluamos
+        # la política sin exploración durante el entrenamiento.
         if self.policy_scores:
-            eps, scores = zip(*self.policy_scores)
-            axes[3].plot(eps, scores, marker="o", markersize=3)
-        axes[3].set_title("Puntuación de la política greedy (a maximizar)")
-        axes[3].set_xlabel("Episodio")
-        axes[3].set_ylabel("puntuacio(S)")
 
+            episodios_evaluados, puntuaciones = zip(
+                *self.policy_scores
+            )
+
+            graficas[3].plot(
+                episodios_evaluados,
+                puntuaciones,
+                marker="o",
+                markersize=3
+            )
+        graficas[3].set_title(
+            "Puntuación de la política greedy (a maximizar)"
+        )
+        graficas[3].set_xlabel("Episodio")
+        graficas[3].set_ylabel("puntuacio(S)")
+
+        # Ajustamos los espacios para que no se solapen
+        # los títulos y las etiquetas.
         plt.tight_layout()
+
         if path is not None:
-            fig.savefig(path, dpi=150)
-            plt.close(fig)
+            # Guardamos la figura si se ha indicado una ruta.
+            figura.savefig(path, dpi=150)
+            plt.close(figura)
+
         else:
+            # Si no hay ruta, mostramos las gráficas.
             plt.show()
 
     # ------------------------------------------------------------------
-    # POLÍTICA FINAL Y EVALUACIÓN
+    # SELECCIÓN FINAL Y EVALUACIÓN
     # ------------------------------------------------------------------
 
     def extractPolicy(self) -> List[str]:
         """
-        Extrae una selección de k sondas siguiendo la política greedy.
+        Obtiene las k sondas siguiendo la política aprendida.
 
-        No modifica la tabla Q ni utiliza exploración.
+        En esta fase ya no exploramos: elegimos siempre
+        una de las acciones con mayor valor Q.
+
+        La tabla Q no se modifica durante este proceso.
         """
-        state = self.getInitialState()
-        selected = []
 
-        while not self.isTerminalState(state):
-            action = self.chooseAction(state, explore=False)
-            selected.append(action)
-            state = self.getNextState(state, action)
+        # Empezamos con una selección vacía.
+        estado = self.getInitialState()
+        seleccionadas = []
 
-        return selected
+        # Añadimos sondas hasta completar las k necesarias.
+        while not self.isTerminalState(estado):
+            # Elegimos la mejor acción conocida, sin exploración.
+            accion = self.chooseAction(
+                estado,
+                explore=False
+            )
 
-    def evaluateSelection(self, selected_indices: Sequence[str]) -> dict:
+            # Guardamos la sonda elegida.
+            seleccionadas.append(accion)
+
+            # Actualizamos el estado con esa sonda.
+            estado = self.getNextState(
+                estado,
+                accion
+            )
+
+        return seleccionadas
+
+    def evaluateSelection(
+        self,
+        selected_indices: Sequence[str]
+    ) -> dict:
         """
-        Calcula métricas de una selección:
-        relevancia media, correlación absoluta media y puntuación total.
+        Evalúa un conjunto de sondas ya seleccionado.
 
-        Se usan las métricas de FuncioObjectiu para que coincidan con las
-        de A* y las baselines.
+        Calculamos:
+        - La relevancia media.
+        - La redundancia media.
+        - La puntuación total de la selección.
+
+        Utilizamos las funciones del grupo para que los resultados
+        sean comparables con los de A* y las baselines.
         """
-        selected = list(selected_indices)
 
-        if len(selected) != self.k:
-            raise ValueError(f"La selección debe contener exactamente {self.k} sondas.")
-        if len(set(selected)) != len(selected):
-            raise ValueError("La selección contiene índices repetidos.")
-        if any(s not in self.sondas for s in selected):
-            raise ValueError("La selección contiene sondas que no son candidatas.")
+        seleccion = list(selected_indices)
 
+        # Comprobamos que haya exactamente k sondas.
+        if len(seleccion) != self.k:
+            raise ValueError(
+                f"La selección debe contener exactamente {self.k} sondas."
+            )
+
+        # No permitimos que una misma sonda aparezca dos veces.
+        if len(set(seleccion)) != len(seleccion):
+            raise ValueError(
+                "La selección contiene índices repetidos."
+            )
+
+        # Todas las sondas deben pertenecer al conjunto
+        # de candidatas que estamos utilizando.
+        if any(sonda not in self.sondas for sonda in seleccion):
+            raise ValueError(
+                "La selección contiene sondas que no son candidatas."
+            )
+
+        # Calculamos las métricas con la función objetivo común.
         return {
-            "selected_indices": selected,
-            "mean_relevance": self.fo.rellevancia_mitjana(selected),
-            "mean_redundancy": self.fo.redundancia_mitjana(selected),
-            "objective_score": self.fo.puntuacio(selected),
+            "selected_indices": seleccion,
+
+            "mean_relevance": self.fo.rellevancia_mitjana(
+                seleccion
+            ),
+
+            "mean_redundancy": self.fo.redundancia_mitjana(
+                seleccion
+            ),
+
+            "objective_score": self.fo.puntuacio(
+                seleccion
+            ),
         }

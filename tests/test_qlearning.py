@@ -1,4 +1,7 @@
-"""Proves de Q-learning amb dades sintètiques."""
+"""Tests de Q-learning con datos sintéticos."""
+
+from itertools import combinations
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -11,66 +14,190 @@ from src.qlearning import QLearning
 
 @pytest.fixture
 def fo():
+    """Creamos un conjunto pequeño de sondas para las pruebas."""
+
+    # Fijamos la semilla para generar siempre los mismos datos aleatorios.
     rng = np.random.default_rng(0)
     n = 12
-    sondes = [f"s{i}" for i in range(n)]
-    A = rng.normal(size=(n, n))
-    corr = pd.DataFrame(np.abs(np.corrcoef(A)), index=sondes, columns=sondes)
-    r = pd.Series(np.linspace(1, 0, n), index=sondes)
-    cand = ConjuntCandidates(sondes, r.copy(), r, corr)
-    return FuncioObjectiu(cand, lambda_redundancia=0.3, k=4)
 
+    sondas = [f"s{i}" for i in range(n)]
 
+    # Generamos datos de relevancia y correlación.
+    datos = rng.normal(size=(n, n))
+    correlaciones = pd.DataFrame(
+        np.abs(np.corrcoef(datos)),
+        index=sondas,
+        columns=sondas
+    )
+
+    # Creamos las relevancias de las 12 sondas.
+    # np.linspace genera 12 valores entre 1 y 0, de mayor a menor.
+    # Con pd.Series asociamos cada valor al nombre de su sonda.
+    relevancias = pd.Series(
+        np.linspace(1, 0, n),
+        index=sondas
+    )
+
+    # Creamos el conjunto de sondas candidatas con sus nombres,
+    # valores de relevancia y matriz de correlaciones.
+    # Usamos copy() para pasar una copia independiente de las relevancias.
+    candidatas = ConjuntCandidates(
+        sondas,
+        relevancias.copy(),
+        relevancias,
+        correlaciones
+    )
+
+    # Creamos la función objetivo que utilizaremos en los tests.
+    # La redundancia tiene un peso de 0.3 y debemos seleccionar 4 sondas.
+    return FuncioObjectiu(
+        candidatas,
+        lambda_redundancia=0.3,
+        k=4
+    )
+
+# ----------------------------------Tests de Q-learning---------------------------------------------
 def test_recompensa_es_la_de_la_funcio_objectiu(fo):
-    ag = QLearning(fo, seed=0)
-    S = frozenset({"s0", "s1"})
-    assert ag.getReward(S, "s5") == pytest.approx(fo.recompensa_accio(S, "s5"))
+    """Comprobamos que la recompensa coincide con la función objetivo."""
+
+    agente = QLearning(fo, seed=0)
+    estado = frozenset({"s0", "s1"})
+
+    assert agente.getReward(estado, "s5") == pytest.approx(
+        fo.recompensa_accio(estado, "s5")
+    )
 
 
 def test_episodi_suma_puntuacio_menys_u(fo):
-    ag = QLearning(fo, seed=0)
-    S, total = ag.getInitialState(), 0.0
-    for s in ["s3", "s1", "s7", "s2"]:
-        total += ag.getReward(S, s)
-        S = ag.getNextState(S, s)
-    assert total == pytest.approx(fo.puntuacio(S) - 1.0)
+    """Comprobamos la recompensa acumulada de un episodio."""
+
+    agente = QLearning(fo, seed=0)
+    estado = agente.getInitialState()
+    recompensa_total = 0.0
+
+    for sonda in ["s3", "s1", "s7", "s2"]:
+        recompensa_total += agente.getReward(estado, sonda)
+        estado = agente.getNextState(estado, sonda)
+
+    assert recompensa_total == pytest.approx(
+        fo.puntuacio(estado) - 1.0
+    )
 
 
 def test_entrenament_retorna_k_sondes_valides(fo):
-    ag = QLearning(fo, seed=1)
-    sol = ag.seleccionar(episodes=300, eval_every=50)
-    assert isinstance(sol, Solucio)
-    assert len(set(sol.sondes)) == fo.k
-    assert set(sol.sondes) <= set(fo.cand.sondes)
-    assert len(ag.policy_scores) == 6
-    assert sol.puntuacio == pytest.approx(ag.evaluateSelection(sol.sondes)["objective_score"])
+    """Comprobamos que el entrenamiento devuelve una selección válida."""
+
+    agente = QLearning(fo, seed=1)
+    solucion = agente.seleccionar(episodes=300, eval_every=50)
+
+    assert isinstance(solucion, Solucio)
+    assert len(set(solucion.sondes)) == fo.k
+    assert set(solucion.sondes) <= set(fo.cand.sondes)
+
+    # Con 300 episodios y evaluaciones cada 50, guardamos 6 puntuaciones.
+    assert len(agente.policy_scores) == 6
+
+    assert solucion.puntuacio == pytest.approx(
+        agente.evaluateSelection(solucion.sondes)["objective_score"]
+    )
 
 
 def test_reproduible_amb_llavor(fo):
-    a = QLearning(fo, seed=7).trainQLearning(episodes=200)
-    b = QLearning(fo, seed=7).trainQLearning(episodes=200)
-    assert a == b
+    """Con la misma semilla debemos obtener la misma selección."""
+
+    seleccion1 = QLearning(fo, seed=7).trainQLearning(episodes=200)
+    seleccion2 = QLearning(fo, seed=7).trainQLearning(episodes=200)
+
+    assert seleccion1 == seleccion2
 
 
 def test_recompenses_numpy_coincideixen_amb_fo(fo):
-    ag = QLearning(fo, seed=0)
-    S = frozenset({"s0", "s4", "s9"})
-    v = ag._rewards(S)
-    for a in fo.cand.sondes:
-        if a not in S:
-            assert v[ag._idx[a]] == pytest.approx(fo.recompensa_accio(S, a))
+    """Comprobamos que el cálculo con NumPy da las mismas recompensas."""
+
+    agente = QLearning(fo, seed=0)
+    estado = frozenset({"s0", "s4", "s9"})
+
+    recompensas = agente._rewards(estado)
+
+    for sonda in fo.cand.sondes:
+        if sonda not in estado:
+            assert recompensas[agente._idx[sonda]] == pytest.approx(
+                fo.recompensa_accio(estado, sonda)
+            )
 
 
 def test_troba_l_optim_en_problema_petit(fo):
-    """Amb alpha=1 (entorn determinista) i pocs estats, Q-learning arriba a l'òptim."""
-    from itertools import combinations
-    petit = fo.cand.submostra(fo.cand.sondes[:8])
-    fo8 = FuncioObjectiu(petit, lambda_redundancia=0.3, k=3)
-    opt = max(fo8.puntuacio(c) for c in combinations(petit.sondes, 3))
-    sol = QLearning(fo8, seed=0).seleccionar(episodes=3000, eval_every=0)
-    assert sol.puntuacio == pytest.approx(opt)
+    """Comprobamos si Q-learning encuentra la mejor selección."""
+
+    # Usamos menos sondas para poder probar todas las combinaciones.
+    candidatas = fo.cand.submostra(fo.cand.sondes[:8])
+
+    funcion_objetivo = FuncioObjectiu(
+        candidatas,
+        lambda_redundancia=0.3,
+        k=3
+    )
+
+    mejor_puntuacion = max(
+        funcion_objetivo.puntuacio(combinacion)
+        for combinacion in combinations(candidatas.sondes, 3)
+    )
+
+    solucion = QLearning(
+        funcion_objetivo,
+        seed=0
+    ).seleccionar(episodes=3000, eval_every=0)
+
+    assert solucion.puntuacio == pytest.approx(mejor_puntuacion)
 
 
 def test_per_defecte_q_inicial_es_zero(fo):
-    ag = QLearning(fo, seed=0)
-    assert ag.getQValue(frozenset(), "s3") == 0.0
+    """Comprobamos que los valores Q empiezan en cero."""
+
+    agente = QLearning(fo, seed=0)
+
+    assert agente.getQValue(frozenset(), "s3") == 0.0
+
+def test_no_permet_sondes_repetides(fo):
+    """Comprobamos que no podemos seleccionar una sonda dos veces."""
+
+    agente = QLearning(fo, seed=0)
+    estado = frozenset({"s0", "s1"})
+
+    with pytest.raises(ValueError):
+        agente.getNextState(estado, "s0")
+
+def test_estat_terminal_amb_k_sondes(fo):
+    """Comprobamos que el episodio termina al seleccionar k sondas."""
+
+    agente = QLearning(fo, seed=0)
+
+    estado_inicial = frozenset()
+    estado_incompleto = frozenset({"s0", "s1"})
+    estado_final = frozenset({"s0", "s1", "s2", "s3"})
+
+    assert not agente.isTerminalState(estado_inicial)
+    assert not agente.isTerminalState(estado_incompleto)
+    assert agente.isTerminalState(estado_final)
+
+def test_actualitzacio_valor_q(fo):
+    """Comprobamos que Q se actualiza utilizando la fórmula correcta."""
+
+    agente = QLearning(fo, alpha=0.5, gamma=0.9, seed=0)
+
+    estado = frozenset()
+    accion = "s0"
+    siguiente_estado = frozenset({"s0"})
+
+    recompensa = 0.8
+
+    # Establecemos un valor Q futuro conocido.
+    agente.Q[(siguiente_estado, "s1")] = 0.6
+
+    # Actualizamos el valor Q de la acción.
+    agente.updateQ(estado, accion, recompensa, siguiente_estado)
+
+    # Q = 0 + 0.5 * (0.8 + 0.9 * 0.6 - 0)
+    valor_esperado = 0.67
+
+    assert agente.getQValue(estado, accion) == pytest.approx(valor_esperado)
