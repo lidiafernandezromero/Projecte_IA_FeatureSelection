@@ -30,6 +30,7 @@ import numpy as np
 
 from .filters import ConjuntCandidates
 
+# Valors per defecte: triem 10 sondes i la redundància pesa 0,3
 K_DEFECTE = 10
 LAMBDA_DEFECTE = 0.3
 
@@ -41,11 +42,14 @@ class FuncioObjectiu:
         lambda_redundancia: float = LAMBDA_DEFECTE,
         k: int = K_DEFECTE,
     ):
+        # Guardem les candidates i els paràmetres
         self.cand = candidates
         self.lam = lambda_redundancia
         self.k = k
+        # Pesos per fer mitjanes: k sondes i k*(k-1)/2 parelles (45 si k=10)
         self._w_rel = 1.0 / k
         self._w_red = 1.0 / (k * (k - 1) / 2) if k > 1 else 0.0
+        # Rellevància com a diccionari per consultar-la més ràpid
         self._r = candidates.rellevancia.to_dict()
         self._rho = candidates.corr_abs
 
@@ -53,12 +57,14 @@ class FuncioObjectiu:
     # Components del subconjunt
     # ------------------------------------------------------------------ #
     def rellevancia_mitjana(self, S: Iterable[str]) -> float:
+        # Mitjana de la rellevància de les sondes triades
         S = list(S)
         return float(np.mean([self._r[s] for s in S])) if S else 0.0
 
     def redundancia_mitjana(self, S: Iterable[str]) -> float:
         """Correlació absoluta mitjana entre totes les parelles de S."""
         S = list(S)
+        # Amb menys de 2 sondes no hi ha parelles, i no hi ha redundància
         if len(S) < 2:
             return 0.0
         return float(np.mean([self._rho.at[a, b] for a, b in combinations(S, 2)]))
@@ -70,6 +76,7 @@ class FuncioObjectiu:
         S = list(S)
         if not S:
             return 0.0
+        # Puntuació = rellevància - lambda * redundància (com més alta, millor)
         return self.rellevancia_mitjana(S) - self.lam * self.redundancia_mitjana(S)
 
     # ------------------------------------------------------------------ #
@@ -77,7 +84,9 @@ class FuncioObjectiu:
     # ------------------------------------------------------------------ #
     def cost_accio(self, S: frozenset[str] | set[str], i: str) -> float:
         """c(S, i) = (1 - r_i)/k + λ · Σ_{j∈S} |ρ_ij| / C(k,2)."""
+        # Correlació de la sonda nova amb les que ja tenim
         redundancia = sum(self._rho.at[i, j] for j in S)
+        # Cost alt si la sonda és poc rellevant o molt semblant a les altres
         return (1.0 - self._r[i]) * self._w_rel + self.lam * self._w_red * redundancia
 
     def cost_subconjunt(self, S: Iterable[str]) -> float:
@@ -86,6 +95,7 @@ class FuncioObjectiu:
         Per a |S| = k val exactament 1 - puntuacio(S).
         """
         S = list(S)
+        # Mateix càlcul, però per a tot el conjunt de cop
         cost_rel = sum(1.0 - self._r[s] for s in S) * self._w_rel
         cost_red = sum(self._rho.at[a, b] for a, b in combinations(S, 2))
         return cost_rel + self.lam * self._w_red * cost_red
@@ -94,6 +104,7 @@ class FuncioObjectiu:
     # Forma 3: recompensa per a Q-learning
     # ------------------------------------------------------------------ #
     def recompensa_accio(self, S: frozenset[str] | set[str], i: str) -> float:
+        # Q-learning maximitza la recompensa, per això és el cost en negatiu
         return -self.cost_accio(S, i)
 
     # ------------------------------------------------------------------ #
@@ -104,11 +115,15 @@ class FuncioObjectiu:
 
         Admissible: ignora la redundància futura (>= 0), per tant no sobreestima.
         """
+        # Sondes que falten per arribar a k
         falten = self.k - len(S)
         if falten <= 0:
             return 0.0
+        # Suposem que afegirem les més rellevants i sense redundància:
+        # sent optimistes, mai sobreestimem el cost real
         disponibles = sorted(1.0 - self._r[s] for s in self.cand.sondes if s not in S)
         return float(sum(disponibles[:falten])) * self._w_rel
 
     def es_terminal(self, S: frozenset[str] | set[str]) -> bool:
+        # Hem acabat quan ja tenim k sondes
         return len(S) == self.k

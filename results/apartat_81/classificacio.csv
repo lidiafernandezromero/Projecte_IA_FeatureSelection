@@ -1,0 +1,7 @@
+metode,accuracy,sensibilitat,especificitat,mostres
+A*,1.0,1.0,1.0,totes
+Q-learning,0.9902564102564102,0.98,0.9955555555555555,totes
+top-p,1.0,1.0,1.0,totes
+A*,1.0,1.0,1.0,edat >= 60
+Q-learning,0.83,0.7866666666666667,0.8640000000000001,edat >= 60
+top-p,1.0,1.0,1.0,edat >= 60
